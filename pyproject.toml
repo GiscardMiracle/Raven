@@ -1,0 +1,22 @@
+[project]
+name = "raven"
+version = "0.1.0"
+description = "Multi-project MCP server that connects Claude Code sessions to each team's Discord"
+readme = "README.md"
+authors = [
+    { name = "Giscard Miracle Ornel ADJANON", email = "giscard.miracle@outlook.com" }
+]
+requires-python = ">=3.14"
+dependencies = []
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

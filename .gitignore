@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Raven
+data/
+*.db
+*.db-wal
+*.db-shm
