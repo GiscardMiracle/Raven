@@ -7,7 +7,9 @@ authors = [
     { name = "Giscard Miracle Ornel ADJANON", email = "giscard.miracle@outlook.com" }
 ]
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "httpx>=0.29.0",
+]
 
 [project.scripts]
 raven = "raven.cli:main"
