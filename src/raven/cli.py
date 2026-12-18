@@ -335,7 +335,14 @@ def _serve(conn, args):
     from raven.app import create_app
 
     app = create_app(config.Settings.from_env())
-    uvicorn.run(app, host=args.host, port=args.port, proxy_headers=True, server_header=False)
+    uvicorn.run(
+        app,
+        host=args.host,
+        port=args.port,
+        proxy_headers=True,
+        forwarded_allow_ips=config.forwarded_allow_ips(),
+        server_header=False,
+    )
 
 
 # ---------------------------------------------------------------- parser

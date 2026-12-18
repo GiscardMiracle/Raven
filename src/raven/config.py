@@ -27,6 +27,11 @@ def public_url() -> str | None:
     return os.environ.get("RAVEN_PUBLIC_URL", "").strip().rstrip("/") or None
 
 
+def forwarded_allow_ips() -> str:
+    """Proxies trusted to set X-Forwarded-For (the real client IP), comma-separated, or *."""
+    return os.environ.get("RAVEN_FORWARDED_ALLOW_IPS", "127.0.0.1").strip()
+
+
 def secret_key() -> str | None:
     """Key that encrypts TOTP secrets. Without it, the admin page is disabled."""
     return os.environ.get("RAVEN_SECRET_KEY", "").strip() or None
