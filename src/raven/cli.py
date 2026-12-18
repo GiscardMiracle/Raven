@@ -5,6 +5,7 @@ Everything the admin page will do can also be done here, over SSH on the server.
 
 import argparse
 import asyncio
+import getpass
 import sys
 from collections.abc import Sequence
 
@@ -235,6 +236,96 @@ def _audit(conn, args):
         )
 
 
+# ---------------------------------------------------------------- admin accounts
+
+
+def _gen_secret(conn, args):
+    from raven.admin.security import SecretBox
+
+    print(SecretBox.generate_key())
+
+
+def _ask_password() -> str:
+    from raven.admin.security import check_password_strength
+
+    for _ in range(3):
+        password = getpass.getpass("New password: ")
+        try:
+            check_password_strength(password)
+        except ValueError as exc:
+            print(exc)
+            continue
+        if getpass.getpass("Repeat it: ") == password:
+            return password
+        print("Passwords do not match.")
+    raise ValueError("No valid password given")
+
+
+def _enroll_totp(username: str) -> str:
+    """Show a new TOTP secret as a QR code, and check that the phone app got it."""
+    import qrcode
+
+    from raven.admin import security
+
+    secret = security.new_totp_secret()
+    uri = security.provisioning_uri(secret, username)
+    qr = qrcode.QRCode(border=2)
+    qr.add_data(uri)
+    print("\nScan this QR code with your authenticator app (Aegis, 2FAS, Google Authenticator...):\n")
+    qr.print_ascii(tty=sys.stdout.isatty(), invert=True)
+    print(f"\nOr enter this key by hand: {secret}\n")
+    for _ in range(3):
+        if security.match_totp(secret, input("Code shown by the app: "), last_step=0) is not None:
+            return secret
+        print("Wrong code, try again (check that your phone clock is right).")
+    raise ValueError("The authenticator app could not be verified")
+
+
+def _print_recovery_codes(codes: list[str]) -> None:
+    print("\nRecovery codes. Each one works once, in place of an authenticator code.")
+    print("Store them somewhere safe (password manager). They will never be shown again:\n")
+    for code in codes:
+        print(f"    {code}")
+    print()
+
+
+def _admin_create(conn, args):
+    from raven.admin import accounts
+    from raven.admin.security import SecretBox
+
+    box = SecretBox(config.require_secret_key())
+    if conn.execute("SELECT 1 FROM admins WHERE username = ?", (args.username,)).fetchone():
+        raise Conflict(f"Admin {args.username!r} already exists")
+    password = _ask_password()
+    secret = _enroll_totp(args.username)
+    admin, codes = accounts.create_admin(conn, box, args.username, password, secret)
+    audit.record(conn, actor_type="system", action="admin.create", status="ok", target=admin.username)
+    print(f"\nAdmin {admin.username!r} created.")
+    _print_recovery_codes(codes)
+
+
+def _admin_reset_totp(conn, args):
+    from raven.admin import accounts
+    from raven.admin.security import SecretBox
+
+    box = SecretBox(config.require_secret_key())
+    accounts.get_admin(conn, args.username)
+    secret = _enroll_totp(args.username)
+    codes = accounts.reset_totp(conn, box, args.username, secret)
+    audit.record(conn, actor_type="system", action="admin.reset_totp", status="ok", target=args.username)
+    print("\nNew authenticator set up. Old codes and sessions no longer work.")
+    _print_recovery_codes(codes)
+
+
+def _admin_password(conn, args):
+    from raven.admin import accounts
+
+    accounts.get_admin(conn, args.username)
+    accounts.set_password(conn, args.username, _ask_password())
+    audit.record(conn, actor_type="system", action="admin.password", status="ok", target=args.username)
+    print("Password changed. All sessions were logged out.")
+
+
 # ---------------------------------------------------------------- server
 
 
@@ -312,6 +403,20 @@ def _build_parser() -> argparse.ArgumentParser:
     cmd.add_argument("--project", help="only this project (slug)")
     cmd.add_argument("--limit", type=int, default=30)
     cmd.set_defaults(func=_audit)
+
+    groups.add_parser("gen-secret", help="print a new RAVEN_SECRET_KEY").set_defaults(
+        func=_gen_secret, uses_db=False
+    )
+
+    admin = groups.add_parser("admin", help="manage admin accounts").add_subparsers(required=True)
+    for name, func, text in [
+        ("create", _admin_create, "create an admin account (password + authenticator app)"),
+        ("reset-totp", _admin_reset_totp, "set up a new authenticator app (lost phone)"),
+        ("password", _admin_password, "change an admin password"),
+    ]:
+        cmd = admin.add_parser(name, help=text)
+        cmd.add_argument("username")
+        cmd.set_defaults(func=func)
 
     cmd = groups.add_parser("serve", help="run the web server")
     cmd.add_argument("--host", default="127.0.0.1")
