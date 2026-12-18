@@ -34,10 +34,11 @@ class Access:
 
 
 class AuthError(Exception):
-    def __init__(self, status: int, reason: str) -> None:
+    def __init__(self, status: int, reason: str, *, person_id: int | None = None) -> None:
         super().__init__(reason)
         self.status = status
         self.reason = reason
+        self.person_id = person_id  # set once the key is known to be valid
 
 
 def bearer_token(authorization: str | None) -> str:
@@ -72,14 +73,14 @@ def authenticate(conn: sqlite3.Connection, slug: str, authorization: str | None)
         "SELECT id, slug FROM projects WHERE slug = ? AND archived_at IS NULL", (slug,)
     ).fetchone()
     if project is None:
-        raise AuthError(404, f"Unknown project {slug!r}")
+        raise AuthError(404, f"Unknown project {slug!r}", person_id=owner["person_id"])
 
     membership = conn.execute(
         "SELECT can_write FROM memberships WHERE person_id = ? AND project_id = ?",
         (owner["person_id"], project["id"]),
     ).fetchone()
     if membership is None:
-        raise AuthError(403, f"Not a member of project {slug!r}")
+        raise AuthError(403, f"Not a member of project {slug!r}", person_id=owner["person_id"])
 
     return Access(
         person_id=owner["person_id"],

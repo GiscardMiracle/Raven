@@ -94,3 +94,12 @@ def test_last_used_is_recorded(conn, team):
     assert people.list_keys(conn, team.alice.person.id)[0].last_used_at is None
     authenticate(conn, "alpha", team.alice.header)
     assert people.list_keys(conn, team.alice.person.id)[0].last_used_at is not None
+
+
+def test_errors_after_a_valid_key_name_the_person(conn, team):
+    with pytest.raises(AuthError) as info:
+        authenticate(conn, "beta", team.alice.header)
+    assert info.value.person_id == team.alice.person.id
+    with pytest.raises(AuthError) as info:
+        authenticate(conn, "alpha", None)
+    assert info.value.person_id is None
