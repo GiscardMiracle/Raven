@@ -68,3 +68,18 @@ def test_unknown_person_cannot_join(conn):
     projects.create_project(conn, "demo", "Demo")
     with pytest.raises(NotFound):
         projects.set_member(conn, "demo", 42)
+
+
+def test_person_projects_and_counts(conn):
+    alpha = projects.create_project(conn, "alpha", "Alpha")
+    projects.create_project(conn, "beta", "Beta")
+    alice = people.create_person(conn, "Alice")
+    bob = people.create_person(conn, "Bob")
+    projects.set_member(conn, "beta", alice.id, can_write=False)
+    projects.set_member(conn, "alpha", alice.id)
+    projects.set_member(conn, "alpha", bob.id)
+    assert [(p.slug, w) for p, w in projects.person_projects(conn, alice.id)] == [
+        ("alpha", True),
+        ("beta", False),
+    ]
+    assert projects.member_counts(conn)[alpha.id] == 2

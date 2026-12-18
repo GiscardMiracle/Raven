@@ -58,6 +58,10 @@ def remove_channel(conn: sqlite3.Connection, project_id: int, channel_id: str) -
         raise NotFound(f"Channel {channel_id} is not configured for this project")
 
 
+def clear_channels(conn: sqlite3.Connection, project_id: int) -> None:
+    conn.execute("DELETE FROM discord_channels WHERE project_id = ?", (project_id,))
+
+
 def channel_rules(conn: sqlite3.Connection, project_id: int) -> list[ChannelRule]:
     rows = conn.execute(
         "SELECT channel_id, can_read, can_write FROM discord_channels WHERE project_id = ?",

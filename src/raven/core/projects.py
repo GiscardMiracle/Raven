@@ -113,3 +113,23 @@ def list_members(conn: sqlite3.Connection, slug: str) -> list[Member]:
         (project.id,),
     )
     return [Member(row[0], row[1], bool(row[2]), bool(row[3])) for row in rows]
+
+
+def person_projects(conn: sqlite3.Connection, person_id: int) -> list[tuple[Project, bool]]:
+    """Projects of a person, with their write right in each."""
+    rows = conn.execute(
+        """
+        SELECT pr.*, m.can_write FROM memberships m JOIN projects pr ON pr.id = m.project_id
+        WHERE m.person_id = ? ORDER BY pr.slug
+        """,
+        (person_id,),
+    )
+    return [
+        (Project(**{f: row[f] for f in Project.__slots__}), bool(row["can_write"])) for row in rows
+    ]
+
+
+def member_counts(conn: sqlite3.Connection) -> dict[int, int]:
+    """Number of members of each project, by project ID."""
+    rows = conn.execute("SELECT project_id, count(*) FROM memberships GROUP BY project_id")
+    return {row[0]: row[1] for row in rows}

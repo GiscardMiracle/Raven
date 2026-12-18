@@ -53,3 +53,10 @@ def test_cursors_are_per_person(conn, project):
     bob = people.create_person(conn, "Bob")
     store.advance_cursor(conn, alice.id, project.id, "10", "1548300000000000005")
     assert store.get_cursor(conn, bob.id, project.id, "10") is None
+
+
+def test_clear_channels(conn, project):
+    store.set_channel(conn, project.id, "10")
+    store.set_channel(conn, project.id, "20")
+    store.clear_channels(conn, project.id)
+    assert store.channel_rules(conn, project.id) == []
