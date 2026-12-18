@@ -23,6 +23,11 @@ TEXT_CHANNEL_TYPES = {0: "text", 5: "announcement"}
 # Never let a message ping @everyone, @here or a role. Mentioning a person still works.
 SAFE_MENTIONS = {"parse": ["users"], "replied_user": True}
 
+# SAFE_MENTIONS stops the notification, but Discord apps still render "@everyone" as a
+# highlighted mention. A zero-width space after the "@" makes it plain text.
+_MASS_MENTION = re.compile(r"@(everyone|here)")
+_ZERO_WIDTH_SPACE = "\u200b"
+
 # Wait at most this long when Discord asks us to slow down, then retry once.
 MAX_RETRY_AFTER = 5.0
 
@@ -88,6 +93,10 @@ class Message:
                 Attachment(a["filename"], a["url"]) for a in data.get("attachments", [])
             ),
         )
+
+
+def neutralize_mass_mentions(content: str) -> str:
+    return _MASS_MENTION.sub(lambda m: "@" + _ZERO_WIDTH_SPACE + m.group(1), content)
 
 
 def snowflake(value: str) -> str:
@@ -187,6 +196,7 @@ class DiscordClient:
     ) -> Message:
         if not content.strip():
             raise ValueError("Message is empty")
+        content = neutralize_mass_mentions(content)
         if len(content) > MAX_MESSAGE_LENGTH:
             raise ValueError(
                 f"Message is {len(content)} characters long, Discord allows {MAX_MESSAGE_LENGTH}"

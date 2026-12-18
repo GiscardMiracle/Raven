@@ -89,6 +89,7 @@ async def test_send_message_blocks_mass_mentions_and_replies():
     await client.send_message(CHANNEL, "hi @everyone", reply_to="1548299999999999999")
     payload = json.loads(requests[0].content)
     assert payload["allowed_mentions"] == {"parse": ["users"], "replied_user": True}
+    assert payload["content"] == "hi @\u200beveryone"
     assert payload["message_reference"]["message_id"] == "1548299999999999999"
 
 
@@ -143,3 +144,16 @@ async def test_long_rate_limit_is_not_retried():
         await client.messages(CHANNEL)
     assert info.value.status == 429
     assert len(requests) == 1
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("@everyone", "@\u200beveryone"),
+        ("hey @here and @everyone!", "hey @\u200bhere and @\u200beveryone!"),
+        ("mail me at alice@example.com", "mail me at alice@example.com"),
+        ("<@1548285504594903050>", "<@1548285504594903050>"),
+    ],
+)
+def test_neutralize_mass_mentions(text, expected):
+    assert discord.neutralize_mass_mentions(text) == expected
