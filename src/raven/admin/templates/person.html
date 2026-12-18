@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}{{ person.display_name }} · Raven{% endblock %}
+{% block content %}
+<h1>{{ person.display_name }}</h1>
+{% if not person.active %}<p class="warning">Disabled on {{ person.disabled_at }}. None of their keys work.</p>{% endif %}
+{% if person.note %}<p>{{ person.note }}</p>{% endif %}
+
+<h2>Projects</h2>
+<ul>
+  {% for project, can_write in memberships %}
+  <li><a href="/admin/projects/{{ project.slug }}">{{ project.name }}</a>: {{ "read and write" if can_write else "read only" }}{% if not project.active %} (archived){% endif %}</li>
+  {% else %}
+  <li>Not a member of any project. Add them from a project page.</li>
+  {% endfor %}
+</ul>
+
+<h2>Keys</h2>
+<table>
+  <thead><tr><th>Key</th><th>Label</th><th>Created</th><th>Last used</th><th>Status</th><th></th></tr></thead>
+  <tbody>
+    {% for k in keys %}
+    <tr>
+      <td><code>raven_…{{ k.hint }}</code></td>
+      <td>{{ k.label or "" }}</td>
+      <td>{{ k.created_at }}</td>
+      <td>{{ k.last_used_at or "never" }}</td>
+      <td>{{ "active" if k.active else "revoked " ~ k.revoked_at }}</td>
+      <td>
+        {% if k.active %}
+        <form method="post" action="/admin/people/{{ person.id }}/keys/{{ k.id }}/revoke" class="inline">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <button type="submit" class="small danger">Revoke</button>
+        </form>
+        {% endif %}
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6">No key yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+{% if person.active %}
+<form method="post" action="/admin/people/{{ person.id }}/keys" class="inline card">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <input name="label" maxlength="40" placeholder="Label, e.g. laptop">
+  <button type="submit">New key</button>
+</form>
+<p class="hint">One key per machine: if a laptop is lost, revoke only its key.</p>
+
+<h2>Disable</h2>
+<form method="post" action="/admin/people/{{ person.id }}/disable" class="inline">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button type="submit" class="danger">Disable {{ person.display_name }}</button>
+</form>
+<p class="hint">All their keys stop working at once, on every project.</p>
+{% endif %}
+{% endblock %}

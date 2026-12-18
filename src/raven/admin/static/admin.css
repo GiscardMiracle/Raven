@@ -68,3 +68,17 @@ th { color: var(--muted); font-weight: 600; }
 .status-denied td:nth-child(2) { color: var(--warning); }
 .status-error td:nth-child(2) { color: var(--danger); }
 code { background: #ececea; padding: 0.1rem 0.3rem; border-radius: 3px; }
+
+h1 small, td small, label small { color: var(--muted); font-weight: 400; font-size: 0.8em; }
+h2 .more { font-size: 0.8rem; font-weight: 400; margin-left: 0.5rem; }
+.notice { color: #1e6b33; border-left: 4px solid #1e6b33; padding-left: 0.75rem; }
+.hint { color: var(--muted); font-size: 0.9rem; }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 1rem; margin: 1rem 0; }
+form.inline { display: flex; gap: 0.5rem; align-items: center; margin: 0; }
+form.inline.card { margin: 1rem 0; }
+form.inline input, form.inline select { display: inline-block; width: auto; margin: 0; }
+td form.inline select { padding: 0.25rem; }
+button.small { padding: 0.25rem 0.6rem; font-size: 0.85rem; }
+button.danger { background: var(--danger); }
+pre { background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 0.75rem; overflow-x: auto; }
+pre.secret { font-size: 1.1rem; border: 2px solid var(--warning); user-select: all; }

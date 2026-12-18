@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+{% block title %}{{ project.slug }} · Raven{% endblock %}
+{% block content %}
+<h1>{{ project.name }} <small>{{ project.slug }}</small></h1>
+{% if not project.active %}
+<p class="warning">Archived on {{ project.archived_at }}. Nobody can reach it any more.</p>
+{% endif %}
+{% if discord_error %}<p class="error">Discord: {{ discord_error }}</p>{% endif %}
+
+<h2>Discord server</h2>
+{% if project.active %}
+<form method="post" action="/admin/projects/{{ project.slug }}/guild" class="inline">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <select name="guild_id" required>
+    {% if not guild_id %}<option value="">Choose a server</option>{% endif %}
+    {% for g in guilds %}
+    <option value="{{ g.id }}" {% if g.id == guild_id %}selected{% endif %}>{{ g.name }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit">Save</button>
+</form>
+<p class="hint">Only servers the bot is a member of are listed. <a href="/admin/invite">Invite the bot</a> to add one.
+Changing the server clears the channel list.</p>
+{% else %}
+<p>{{ guild_name or guild_id or "None" }}</p>
+{% endif %}
+
+{% if guild_id %}
+<h2>Channels</h2>
+{% if channel_rows %}
+<form method="post" action="/admin/projects/{{ project.slug }}/channels">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <table>
+    <thead><tr><th>Channel</th><th>Type</th><th>Access for this project</th></tr></thead>
+    <tbody>
+      {% for id, name, kind, mode in channel_rows %}
+      <tr>
+        <td>{{ name }} <small>{{ id }}</small></td>
+        <td>{{ kind }}</td>
+        <td>
+          <select name="ch_{{ id }}" {% if not project.active %}disabled{% endif %}>
+            <option value="none" {% if mode == "none" %}selected{% endif %}>No access</option>
+            <option value="read" {% if mode == "read" %}selected{% endif %}>Read only</option>
+            <option value="write" {% if mode == "write" %}selected{% endif %}>Read and write</option>
+          </select>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% if project.active %}<button type="submit">Save channels</button>{% endif %}
+</form>
+<p class="hint">Only channels the bot can see are listed. In Discord, give the bot role
+View Channel, Send Messages and Read Message History on the channels you want here.</p>
+{% else %}
+<p>The bot cannot see any text channel on this server yet.</p>
+{% endif %}
+{% endif %}
+
+<h2>Members</h2>
+<table>
+  <thead><tr><th>Person</th><th>Rights</th><th></th></tr></thead>
+  <tbody>
+    {% for m in members %}
+    <tr>
+      <td><a href="/admin/people/{{ m.person_id }}">{{ m.display_name }}</a>{% if not m.active %} <small>(disabled)</small>{% endif %}</td>
+      <td>
+        {% if project.active %}
+        <form method="post" action="/admin/projects/{{ project.slug }}/members" class="inline">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <input type="hidden" name="person_id" value="{{ m.person_id }}">
+          <select name="rights">
+            <option value="write" {% if m.can_write %}selected{% endif %}>Read and write</option>
+            <option value="read" {% if not m.can_write %}selected{% endif %}>Read only</option>
+          </select>
+          <button type="submit" class="small">Update</button>
+        </form>
+        {% else %}{{ "Read and write" if m.can_write else "Read only" }}{% endif %}
+      </td>
+      <td>
+        <form method="post" action="/admin/projects/{{ project.slug }}/members/{{ m.person_id }}/remove" class="inline">
+          <input type="hidden" name="csrf" value="{{ csrf }}">
+          <button type="submit" class="small danger">Remove</button>
+        </form>
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="3">No member yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+
+{% if project.active %}
+{% if candidates %}
+<form method="post" action="/admin/projects/{{ project.slug }}/members" class="inline card">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <select name="person_id" required>
+    {% for p in candidates %}<option value="{{ p.id }}">{{ p.display_name }}</option>{% endfor %}
+  </select>
+  <select name="rights">
+    <option value="write">Read and write</option>
+    <option value="read">Read only</option>
+  </select>
+  <button type="submit">Add member</button>
+</form>
+{% else %}
+<p class="hint">Everyone is already a member. <a href="/admin/people">Create a person</a> to add someone else.</p>
+{% endif %}
+{% endif %}
+
+<h2>Configuration for the project repository</h2>
+<p>Commit this as <code>.mcp.json</code> at the root of the project repository. It contains no secret:
+each member sets their own key in the <code>RAVEN_KEY</code> environment variable.</p>
+<pre>{{ mcp_json }}</pre>
+
+{% if project.active %}
+<h2>Archive</h2>
+<form method="post" action="/admin/projects/{{ project.slug }}/archive" class="inline">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <button type="submit" class="danger">Archive this project</button>
+</form>
+<p class="hint">Members lose access immediately. The history stays in the audit log. This cannot be undone from the page.</p>
+{% endif %}
+{% endblock %}

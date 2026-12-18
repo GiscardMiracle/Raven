@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Invite the bot · Raven{% endblock %}
+{% block content %}
+<h1>Invite the bot to a Discord server</h1>
+{% if discord_error %}<p class="error">Discord: {{ discord_error }}</p>{% endif %}
+{% if link %}
+<p>Open this link while logged in to Discord, choose the server, and check that only these three
+permissions are listed: View Channels, Send Messages, Read Message History.</p>
+<p><a href="{{ link }}" rel="noopener noreferrer" target="_blank">Invite Raven</a></p>
+<pre>{{ link }}</pre>
+<p class="hint">You must have the Manage Server permission on the target server. Then, in Discord, open the
+channels the project needs to the bot role, and select them on the project page.</p>
+{% endif %}
+{% endblock %}

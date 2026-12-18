@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Audit log · Raven{% endblock %}
+{% block content %}
+<h1>Audit log</h1>
+<form method="get" action="/admin/audit" class="inline card">
+  <select name="project">
+    <option value="">All projects</option>
+    {% for p in projects %}
+    <option value="{{ p.slug }}" {% if p.slug == selected %}selected{% endif %}>{{ p.slug }}</option>
+    {% endfor %}
+  </select>
+  <select name="limit">
+    {% for n in limits %}<option value="{{ n }}" {% if n == limit %}selected{% endif %}>Last {{ n }}</option>{% endfor %}
+  </select>
+  <button type="submit">Filter</button>
+</form>
+<table>
+  <thead>
+    <tr><th>Time (UTC)</th><th>Status</th><th>Who</th><th>Project</th><th>Action</th><th>Target</th><th>Detail</th></tr>
+  </thead>
+  <tbody>
+    {% for e in entries %}
+    <tr class="status-{{ e.status }}">
+      <td>{{ e.ts }}</td>
+      <td>{{ e.status }}</td>
+      <td>{{ e.actor_name or e.actor_type }}</td>
+      <td>{{ e.project_slug or "" }}</td>
+      <td>{{ e.action }}</td>
+      <td>{{ e.target or "" }}</td>
+      <td>{{ e.detail or "" }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="7">No entry.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

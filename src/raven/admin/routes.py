@@ -6,14 +6,17 @@ from starlette.routing import Mount, Route, Router
 from starlette.staticfiles import StaticFiles
 
 from raven.admin import accounts
-from raven.admin.base import COOKIE, HERE, BaseSite, SecurityHeaders, login_required
+from raven.admin.base import COOKIE, HERE, SecurityHeaders, login_required
+from raven.admin.pages.activity import ActivityPages
+from raven.admin.pages.people import PeoplePages
+from raven.admin.pages.projects import ProjectPages
 from raven.admin.security import LoginThrottle, SecretBox
 from raven.config import Settings
 from raven.core import audit
 from raven.mcp_server.context import Services
 
 
-class AdminSite(BaseSite):
+class AdminSite(ProjectPages, PeoplePages, ActivityPages):
     def __init__(self, services: Services, box: SecretBox, settings: Settings) -> None:
         super().__init__(services, box, settings)
         self.throttle = LoginThrottle()
@@ -105,6 +108,9 @@ class AdminSite(BaseSite):
             Route("/login", self.login_page, methods=["GET"]),
             Route("/login", self.login, methods=["POST"]),
             Route("/logout", self.logout, methods=["POST"]),
+            *self.project_routes(),
+            *self.people_routes(),
+            *self.activity_routes(),
             Mount("/static", StaticFiles(directory=HERE / "static"), name="static"),
         ]
 

@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}New key · Raven{% endblock %}
+{% block content %}
+<h1>New key for {{ person.display_name }}</h1>
+<p class="warning">This is the only time this key is shown. Send it to {{ person.display_name }} through a
+private channel (never in a Git repository or a Discord channel), then leave this page.</p>
+
+<pre class="secret">{{ plaintext }}</pre>
+
+<h2>What {{ person.display_name }} has to run, once</h2>
+<p>fish:</p>
+<pre>set -Ux RAVEN_KEY {{ plaintext }}</pre>
+<p>bash or zsh (then open a new terminal):</p>
+<pre>echo 'export RAVEN_KEY={{ plaintext }}' &gt;&gt; ~/.bashrc   # or ~/.zshrc</pre>
+<p>Windows PowerShell (then open a new terminal):</p>
+<pre>[Environment]::SetEnvironmentVariable("RAVEN_KEY", "{{ plaintext }}", "User")</pre>
+
+<p>Then, in a project repository that contains the Raven <code>.mcp.json</code>, start Claude Code and approve
+the <code>discord</code> server.
+{% if memberships %}This key works for:
+{% for project, can_write in memberships %}<a href="/admin/projects/{{ project.slug }}">{{ project.slug }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.
+{% else %}{{ person.display_name }} is not a member of any project yet.{% endif %}</p>
+
+<p><a href="/admin/people/{{ person.id }}">Done, back to {{ person.display_name }}</a></p>
+{% endblock %}
