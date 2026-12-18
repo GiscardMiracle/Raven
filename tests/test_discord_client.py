@@ -82,6 +82,12 @@ async def test_message_parsing():
     assert message.author_name == "Alice"
     assert message.reply_to_id == "42"
     assert message.attachments[0].filename == "plan.pdf"
+    assert message.mentions == ()
+
+
+def test_mentions_are_parsed():
+    data = api_message(MESSAGE, mentions=[{"id": "7", "username": "bob", "global_name": None}])
+    assert discord.Message.from_api(data).mentions == (("7", "bob"),)
 
 
 async def test_send_message_blocks_mass_mentions_and_replies():

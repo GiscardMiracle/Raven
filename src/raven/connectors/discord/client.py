@@ -75,6 +75,7 @@ class Message:
     timestamp: str
     reply_to_id: str | None
     attachments: tuple[Attachment, ...]
+    mentions: tuple[tuple[str, str], ...] = ()  # (user id, display name) of mentioned users
 
     @classmethod
     def from_api(cls, data: dict[str, Any]) -> "Message":
@@ -91,6 +92,9 @@ class Message:
             reply_to_id=reference.get("message_id"),
             attachments=tuple(
                 Attachment(a["filename"], a["url"]) for a in data.get("attachments", [])
+            ),
+            mentions=tuple(
+                (u["id"], u.get("global_name") or u["username"]) for u in data.get("mentions", [])
             ),
         )
 
