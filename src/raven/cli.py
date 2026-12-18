@@ -1,12 +1,24 @@
-"""Command line interface: ``raven <command>``."""
+"""Command line interface: ``raven <command>``.
+
+Everything the admin page will do can also be done here, over SSH on the server.
+"""
 
 import argparse
+import sys
+from collections.abc import Sequence
 
-from raven.core import db
+from raven.core import db, people, projects
+from raven.core.errors import Conflict, NotFound
 
 
-def _cmd_migrate(args: argparse.Namespace) -> None:
-    conn = db.connect(args.db)
+def _flag(value: bool, yes: str, no: str = "") -> str:
+    return yes if value else no
+
+
+# ---------------------------------------------------------------- database
+
+
+def _migrate(conn, args):
     applied = db.migrate(conn)
     if applied:
         print("Applied migrations:", ", ".join(applied))
@@ -15,14 +27,157 @@ def _cmd_migrate(args: argparse.Namespace) -> None:
     print(f"Schema version: {db.schema_version(conn)}")
 
 
-def main() -> None:
+# ---------------------------------------------------------------- people
+
+
+def _person_add(conn, args):
+    person = people.create_person(conn, args.name, note=args.note)
+    print(f"Created person {person.id}: {person.display_name}")
+
+
+def _person_list(conn, args):
+    for person in people.list_people(conn):
+        print(f"{person.id:>4}  {person.display_name:<32}  {_flag(not person.active, 'disabled')}")
+
+
+def _person_disable(conn, args):
+    people.disable_person(conn, args.person_id)
+    print(f"Person {args.person_id} disabled. All their keys stopped working.")
+
+
+# ---------------------------------------------------------------- keys
+
+
+def _key_create(conn, args):
+    api_key, plaintext = people.create_key(conn, args.person_id, label=args.label)
+    print(f"Created key {api_key.id} for person {args.person_id}.")
+    print("Give it to its owner through a private channel. It will never be shown again:\n")
+    print(f"    {plaintext}\n")
+
+
+def _key_list(conn, args):
+    for api_key in people.list_keys(conn, args.person_id):
+        print(
+            f"{api_key.id:>4}  ...{api_key.hint}  {api_key.label or '':<16}"
+            f"  last used: {api_key.last_used_at or 'never':<20}"
+            f"  {_flag(not api_key.active, 'revoked')}"
+        )
+
+
+def _key_revoke(conn, args):
+    people.revoke_key(conn, args.key_id)
+    print(f"Key {args.key_id} revoked.")
+
+
+# ---------------------------------------------------------------- projects
+
+
+def _project_add(conn, args):
+    project = projects.create_project(conn, args.slug, args.name)
+    print(f"Created project {project.slug!r}: {project.name}")
+
+
+def _project_list(conn, args):
+    for project in projects.list_projects(conn):
+        print(f"{project.slug:<40}  {project.name:<32}  {_flag(not project.active, 'archived')}")
+
+
+def _project_archive(conn, args):
+    projects.archive_project(conn, args.slug)
+    print(f"Project {args.slug!r} archived.")
+
+
+def _member_set(conn, args):
+    projects.set_member(conn, args.slug, args.person_id, can_write=not args.read_only)
+    rights = "read only" if args.read_only else "read and write"
+    print(f"Person {args.person_id} is a member of {args.slug!r} ({rights}).")
+
+
+def _member_remove(conn, args):
+    projects.remove_member(conn, args.slug, args.person_id)
+    print(f"Person {args.person_id} removed from {args.slug!r}.")
+
+
+def _member_list(conn, args):
+    for member in projects.list_members(conn, args.slug):
+        rights = "read/write" if member.can_write else "read only"
+        print(
+            f"{member.person_id:>4}  {member.display_name:<32}  {rights:<10}"
+            f"  {_flag(not member.active, 'disabled')}"
+        )
+
+
+# ---------------------------------------------------------------- parser
+
+
+def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="raven")
     parser.add_argument("--db", default="data/raven.db", help="path to the SQLite database")
-    commands = parser.add_subparsers(dest="command", required=True)
+    groups = parser.add_subparsers(dest="group", required=True)
 
-    commands.add_parser("migrate", help="create or upgrade the database").set_defaults(
-        func=_cmd_migrate
+    groups.add_parser("migrate", help="create or upgrade the database").set_defaults(func=_migrate)
+
+    person = groups.add_parser("person", help="manage people").add_subparsers(required=True)
+    cmd = person.add_parser("add", help="create a person")
+    cmd.add_argument("name", help="display name, used in the [Name] message prefix")
+    cmd.add_argument("--note")
+    cmd.set_defaults(func=_person_add)
+    person.add_parser("list", help="list people").set_defaults(func=_person_list)
+    cmd = person.add_parser("disable", help="disable a person and all their keys")
+    cmd.add_argument("person_id", type=int)
+    cmd.set_defaults(func=_person_disable)
+
+    key = groups.add_parser("key", help="manage API keys").add_subparsers(required=True)
+    cmd = key.add_parser("create", help="create a key for a person")
+    cmd.add_argument("person_id", type=int)
+    cmd.add_argument("--label", help='e.g. "laptop"')
+    cmd.set_defaults(func=_key_create)
+    cmd = key.add_parser("list", help="list the keys of a person")
+    cmd.add_argument("person_id", type=int)
+    cmd.set_defaults(func=_key_list)
+    cmd = key.add_parser("revoke", help="revoke a key")
+    cmd.add_argument("key_id", type=int)
+    cmd.set_defaults(func=_key_revoke)
+
+    project = groups.add_parser("project", help="manage projects").add_subparsers(required=True)
+    cmd = project.add_parser("add", help="create a project")
+    cmd.add_argument("slug", help="lowercase letters, digits and -")
+    cmd.add_argument("name")
+    cmd.set_defaults(func=_project_add)
+    project.add_parser("list", help="list projects").set_defaults(func=_project_list)
+    cmd = project.add_parser("archive", help="archive a project")
+    cmd.add_argument("slug")
+    cmd.set_defaults(func=_project_archive)
+
+    member = groups.add_parser("member", help="manage project members").add_subparsers(
+        required=True
     )
+    cmd = member.add_parser("set", help="add a person to a project or change their rights")
+    cmd.add_argument("slug")
+    cmd.add_argument("person_id", type=int)
+    cmd.add_argument("--read-only", action="store_true", help="cannot post messages")
+    cmd.set_defaults(func=_member_set)
+    cmd = member.add_parser("remove", help="remove a person from a project")
+    cmd.add_argument("slug")
+    cmd.add_argument("person_id", type=int)
+    cmd.set_defaults(func=_member_remove)
+    cmd = member.add_parser("list", help="list the members of a project")
+    cmd.add_argument("slug")
+    cmd.set_defaults(func=_member_list)
 
-    args = parser.parse_args()
-    args.func(args)
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = _build_parser().parse_args(argv)
+    conn = db.connect(args.db)
+    try:
+        if args.func is not _migrate and db.migrate(conn):
+            print("(database schema upgraded)", file=sys.stderr)
+        args.func(conn, args)
+    except (ValueError, NotFound, Conflict) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    finally:
+        conn.close()
+    return 0
