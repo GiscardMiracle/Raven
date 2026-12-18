@@ -9,8 +9,9 @@ import sys
 from collections.abc import Sequence
 
 from raven import config
-from raven.connectors.discord.client import DiscordClient, DiscordError
-from raven.core import db, people, projects
+from raven.connectors.discord import store as discord_store
+from raven.connectors.discord.client import DiscordClient, DiscordError, snowflake
+from raven.core import audit, db, people, projects
 from raven.core.errors import Conflict, NotFound
 
 
@@ -159,6 +160,93 @@ async def _discord_send(client, args):
     print(f"Sent message {message.id}")
 
 
+# ---------------------------------------------------------------- project Discord settings
+
+
+def _with_discord(handler):
+    """Run `handler(conn, args, client)` with a Discord client, from sync CLI code."""
+
+    def run(conn, args):
+        async def main():
+            async with DiscordClient(config.discord_token()) as client:
+                await handler(conn, args, client)
+
+        asyncio.run(main())
+
+    return run
+
+
+@_with_discord
+async def _project_discord(conn, args, client):
+    project = projects.get_project(conn, args.slug)
+    guild_id = snowflake(args.guild_id)
+    guilds = {g.id: g.name for g in await client.guilds()}
+    if guild_id not in guilds:
+        raise ValueError(f"The bot is not a member of server {guild_id}. Invite it first.")
+    discord_store.set_guild(conn, project.id, guild_id)
+    print(f"Project {project.slug!r} uses the Discord server {guilds[guild_id]!r}.")
+
+
+@_with_discord
+async def _channel_set(conn, args, client):
+    project = projects.get_project(conn, args.slug)
+    guild_id = discord_store.guild_id(conn, project.id)
+    if guild_id is None:
+        raise ValueError(f"Run `raven project discord {project.slug} <server id>` first.")
+    channels = {c.id: c for c in await client.text_channels(guild_id)}
+    channel_id = snowflake(args.channel_id)
+    if channel_id not in channels:
+        raise ValueError(f"Channel {channel_id} is not a text channel the bot can see on that server.")
+    discord_store.set_channel(conn, project.id, channel_id, can_read=True, can_write=not args.read_only)
+    rights = "read only" if args.read_only else "read and write"
+    print(f"#{channels[channel_id].name} is available in {project.slug!r} ({rights}).")
+
+
+def _channel_remove(conn, args):
+    project = projects.get_project(conn, args.slug)
+    discord_store.remove_channel(conn, project.id, snowflake(args.channel_id))
+    print(f"Channel {args.channel_id} removed from {project.slug!r}.")
+
+
+@_with_discord
+async def _channel_list(conn, args, client):
+    project = projects.get_project(conn, args.slug)
+    guild_id = discord_store.guild_id(conn, project.id)
+    if guild_id is None:
+        print("No Discord server configured.")
+        return
+    names = {c.id: c.name for c in await client.text_channels(guild_id)}
+    for rule in discord_store.channel_rules(conn, project.id):
+        name = f"#{names[rule.channel_id]}" if rule.channel_id in names else "(not visible)"
+        rights = "read/write" if rule.can_write else "read only"
+        print(f"{rule.channel_id}  {name:<30}  {rights}")
+
+
+# ---------------------------------------------------------------- audit log
+
+
+def _audit(conn, args):
+    project_id = projects.get_project(conn, args.project).id if args.project else None
+    for e in reversed(audit.recent(conn, limit=args.limit, project_id=project_id)):
+        actor = e.actor_name or (f"{e.actor_type} {e.actor_id}" if e.actor_id else e.actor_type)
+        print(
+            f"{e.ts}  {e.status:<6}  {actor:<16}  {e.project_slug or '-':<16}  {e.action:<20}"
+            f"  {e.target or ''}  {e.detail or ''}"
+        )
+
+
+# ---------------------------------------------------------------- server
+
+
+def _serve(conn, args):
+    import uvicorn
+
+    from raven.app import create_app
+
+    app = create_app(config.Settings.from_env())
+    uvicorn.run(app, host=args.host, port=args.port, proxy_headers=True, server_header=False)
+
+
 # ---------------------------------------------------------------- parser
 
 
@@ -200,6 +288,35 @@ def _build_parser() -> argparse.ArgumentParser:
     cmd = project.add_parser("archive", help="archive a project")
     cmd.add_argument("slug")
     cmd.set_defaults(func=_project_archive)
+    cmd = project.add_parser("discord", help="link a project to a Discord server")
+    cmd.add_argument("slug")
+    cmd.add_argument("guild_id", help="server ID (right click on the server > Copy Server ID)")
+    cmd.set_defaults(func=_project_discord)
+
+    channel = groups.add_parser("channel", help="manage the Discord channels of a project")
+    channel = channel.add_subparsers(required=True)
+    cmd = channel.add_parser("set", help="allow a channel in a project, or change its rights")
+    cmd.add_argument("slug")
+    cmd.add_argument("channel_id")
+    cmd.add_argument("--read-only", action="store_true", help="nobody can post there")
+    cmd.set_defaults(func=_channel_set)
+    cmd = channel.add_parser("remove", help="remove a channel from a project")
+    cmd.add_argument("slug")
+    cmd.add_argument("channel_id")
+    cmd.set_defaults(func=_channel_remove)
+    cmd = channel.add_parser("list", help="list the channels of a project")
+    cmd.add_argument("slug")
+    cmd.set_defaults(func=_channel_list)
+
+    cmd = groups.add_parser("audit", help="show the latest audit log entries")
+    cmd.add_argument("--project", help="only this project (slug)")
+    cmd.add_argument("--limit", type=int, default=30)
+    cmd.set_defaults(func=_audit)
+
+    cmd = groups.add_parser("serve", help="run the web server")
+    cmd.add_argument("--host", default="127.0.0.1")
+    cmd.add_argument("--port", type=int, default=8000)
+    cmd.set_defaults(func=_serve, uses_db=False)
 
     member = groups.add_parser("member", help="manage project members").add_subparsers(
         required=True
