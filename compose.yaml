@@ -1,0 +1,26 @@
+services:
+  raven:
+    build: .
+    image: raven:local
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      RAVEN_DB: /app/data/raven.db
+      # The port below is published on 127.0.0.1 only: just the host's reverse proxy
+      # can reach Raven, so the X-Forwarded-For header it sets can be trusted.
+      RAVEN_FORWARDED_ALLOW_IPS: "*"
+    ports:
+      # 127.0.0.1 matters: Docker bypasses the host firewall (ufw) for published
+      # ports, so "8100:8000" alone would expose Raven to the whole Internet.
+      - "127.0.0.1:8100:8000"
+    volumes:
+      - ./data:/app/data
+    # Hardening: read-only filesystem except data/ and /tmp, no Linux capabilities,
+    # no privilege escalation.
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

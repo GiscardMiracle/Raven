@@ -1,0 +1,18 @@
+# Block to add to the host's Caddyfile (e.g. /etc/caddy/Caddyfile).
+# Replace raven.example.com with your domain, whose DNS points to the server.
+# Caddy gets and renews the HTTPS certificate automatically.
+
+raven.example.com {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	request_body {
+		max_size 1MB
+	}
+
+	reverse_proxy 127.0.0.1:8100
+}
