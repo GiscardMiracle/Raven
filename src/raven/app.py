@@ -62,7 +62,7 @@ def create_app(settings: Settings, *, discord: DiscordClient | None = None) -> S
         Route("/healthz", healthz),
     ]
     if settings.secret_key:
-        routes.append(AdminSite(services, SecretBox(settings.secret_key)).mount())
+        routes.append(AdminSite(services, SecretBox(settings.secret_key), settings).mount())
     else:
         log.warning("RAVEN_SECRET_KEY is not set: the admin page is disabled")
 

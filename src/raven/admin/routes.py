@@ -1,111 +1,24 @@
 """Admin web pages, mounted under /admin."""
 
-import logging
-from collections.abc import Awaitable, Callable
-from functools import wraps
-from pathlib import Path
-
-from starlette.datastructures import MutableHeaders
 from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 from starlette.routing import Mount, Route, Router
 from starlette.staticfiles import StaticFiles
-from starlette.templating import Jinja2Templates
-from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from raven.admin import accounts, security
+from raven.admin import accounts
+from raven.admin.base import COOKIE, HERE, BaseSite, SecurityHeaders, login_required
 from raven.admin.security import LoginThrottle, SecretBox
+from raven.config import Settings
 from raven.core import audit
 from raven.mcp_server.context import Services
 
-log = logging.getLogger(__name__)
 
-# The __Host- prefix makes browsers enforce Secure, Path=/ and no Domain attribute,
-# so no other site or subdomain can set or overwrite this cookie.
-COOKIE = "__Host-raven_admin"
-_HERE = Path(__file__).parent
-
-Handler = Callable[[Request], Awaitable[Response]]
-
-
-class SecurityHeaders:
-    """Strict browser security headers on every admin response."""
-
-    HEADERS = {
-        "Content-Security-Policy": (
-            "default-src 'none'; style-src 'self'; img-src 'self' data:; "
-            "form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
-        ),
-        "X-Content-Type-Options": "nosniff",
-        "Referrer-Policy": "no-referrer",
-        "Cache-Control": "no-store",
-    }
-
-    def __init__(self, app: ASGIApp) -> None:
-        self.app = app
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        async def send_with_headers(message: Message) -> None:
-            if message["type"] == "http.response.start":
-                headers = MutableHeaders(scope=message)
-                for name, value in self.HEADERS.items():
-                    headers.setdefault(name, value)
-            await send(message)
-
-        await self.app(scope, receive, send_with_headers)
-
-
-class AdminSite:
-    def __init__(self, services: Services, box: SecretBox) -> None:
-        self.services = services
-        self.box = box
+class AdminSite(BaseSite):
+    def __init__(self, services: Services, box: SecretBox, settings: Settings) -> None:
+        super().__init__(services, box, settings)
         self.throttle = LoginThrottle()
-        self.templates = Jinja2Templates(directory=_HERE / "templates")
 
-    # ------------------------------------------------------------ helpers
-
-    def render(self, request: Request, template: str, status_code: int = 200, **context) -> Response:
-        token = getattr(request.state, "session_token", None)
-        context.setdefault("admin", getattr(request.state, "admin", None))
-        context["csrf"] = security.csrf_token(token) if token else ""
-        return self.templates.TemplateResponse(request, template, context, status_code=status_code)
-
-    def audit(self, request: Request, action: str, status: str, **fields) -> None:
-        admin = getattr(request.state, "admin", None)
-        with self.services.db() as conn:
-            audit.record(
-                conn,
-                actor_type="admin",
-                actor_id=fields.pop("actor_id", admin.id if admin else None),
-                action=action,
-                status=status,
-                **fields,
-            )
-
-    @staticmethod
-    def login_required(handler: Callable) -> Callable:
-        """Redirect to the login page without a live session; check CSRF on POST."""
-
-        @wraps(handler)
-        async def wrapper(self: "AdminSite", request: Request) -> Response:
-            token = request.cookies.get(COOKIE)
-            admin = None
-            if token:
-                with self.services.db() as conn:
-                    admin = accounts.session_admin(conn, token)
-            if admin is None:
-                return RedirectResponse("/admin/login", status_code=303)
-            request.state.admin = admin
-            request.state.session_token = token
-            if request.method == "POST":
-                form = await request.form()
-                if not security.check_csrf(token, form.get("csrf")):
-                    return Response("Invalid CSRF token", status_code=403)
-            return await handler(self, request)
-
-        return wrapper
-
-    # ------------------------------------------------------------ pages
+    # ------------------------------------------------------------ login
 
     async def login_page(self, request: Request) -> Response:
         return self.render(request, "login.html")
@@ -154,10 +67,12 @@ class AdminSite:
     async def logout(self, request: Request) -> Response:
         with self.services.db() as conn:
             accounts.delete_session(conn, request.state.session_token)
-        self.audit(request, "admin.logout", "ok")
+        self.audit(request, "admin.logout")
         response = RedirectResponse("/admin/login", status_code=303)
         response.delete_cookie(COOKIE, path="/", secure=True, httponly=True, samesite="strict")
         return response
+
+    # ------------------------------------------------------------ dashboard
 
     @login_required
     async def dashboard(self, request: Request) -> Response:
@@ -184,14 +99,14 @@ class AdminSite:
 
     # ------------------------------------------------------------ routing
 
+    def routes(self) -> list:
+        return [
+            Route("/", self.dashboard),
+            Route("/login", self.login_page, methods=["GET"]),
+            Route("/login", self.login, methods=["POST"]),
+            Route("/logout", self.logout, methods=["POST"]),
+            Mount("/static", StaticFiles(directory=HERE / "static"), name="static"),
+        ]
+
     def mount(self) -> Mount:
-        router = Router(
-            routes=[
-                Route("/", self.dashboard),
-                Route("/login", self.login_page, methods=["GET"]),
-                Route("/login", self.login, methods=["POST"]),
-                Route("/logout", self.logout, methods=["POST"]),
-                Mount("/static", StaticFiles(directory=_HERE / "static"), name="static"),
-            ]
-        )
-        return Mount("/admin", app=SecurityHeaders(router))
+        return Mount("/admin", app=SecurityHeaders(Router(routes=self.routes())))

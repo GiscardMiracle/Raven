@@ -7,7 +7,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from raven.admin import accounts, security
-from raven.admin.routes import COOKIE
+from raven.admin.base import COOKIE
 from raven.app import create_app
 from raven.config import Settings
 from raven.core import audit, db
