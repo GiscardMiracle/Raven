@@ -4,9 +4,12 @@ Everything the admin page will do can also be done here, over SSH on the server.
 """
 
 import argparse
+import asyncio
 import sys
 from collections.abc import Sequence
 
+from raven import config
+from raven.connectors.discord.client import DiscordClient, DiscordError
 from raven.core import db, people, projects
 from raven.core.errors import Conflict, NotFound
 
@@ -107,12 +110,61 @@ def _member_list(conn, args):
         )
 
 
+# ---------------------------------------------------------------- discord (manual checks)
+
+
+def _discord(coroutine_factory):
+    """Run an async Discord command with a client built from DISCORD_TOKEN."""
+
+    def handler(conn, args):
+        async def run():
+            async with DiscordClient(config.discord_token()) as client:
+                await coroutine_factory(client, args)
+
+        asyncio.run(run())
+
+    return handler
+
+
+@_discord
+async def _discord_whoami(client, args):
+    me = await client.current_user()
+    print(f"Connected as {me['username']} (id {me['id']}, bot: {me.get('bot', False)})")
+
+
+@_discord
+async def _discord_guilds(client, args):
+    for guild in await client.guilds():
+        print(f"{guild.id}  {guild.name}")
+
+
+@_discord
+async def _discord_channels(client, args):
+    for channel in await client.text_channels(args.guild_id):
+        print(f"{channel.id}  #{channel.name:<30}  {channel.kind:<12}  {channel.topic or ''}")
+
+
+@_discord
+async def _discord_read(client, args):
+    for message in await client.messages(args.channel_id, limit=args.limit):
+        reply = f" (reply to {message.reply_to_id})" if message.reply_to_id else ""
+        print(f"[{message.timestamp[:19]}] {message.author_name}{reply}: {message.content}")
+        for attachment in message.attachments:
+            print(f"    attachment: {attachment.filename} {attachment.url}")
+
+
+@_discord
+async def _discord_send(client, args):
+    message = await client.send_message(args.channel_id, args.text, reply_to=args.reply_to)
+    print(f"Sent message {message.id}")
+
+
 # ---------------------------------------------------------------- parser
 
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="raven")
-    parser.add_argument("--db", default="data/raven.db", help="path to the SQLite database")
+    parser.add_argument("--db", default=config.db_path(), help="path to the SQLite database")
     groups = parser.add_subparsers(dest="group", required=True)
 
     groups.add_parser("migrate", help="create or upgrade the database").set_defaults(func=_migrate)
@@ -165,19 +217,42 @@ def _build_parser() -> argparse.ArgumentParser:
     cmd.add_argument("slug")
     cmd.set_defaults(func=_member_list)
 
+    disc = groups.add_parser("discord", help="talk to Discord directly (checks)").add_subparsers(
+        required=True
+    )
+    disc.add_parser("whoami", help="show the bot account").set_defaults(func=_discord_whoami)
+    disc.add_parser("guilds", help="list the servers the bot is in").set_defaults(
+        func=_discord_guilds
+    )
+    cmd = disc.add_parser("channels", help="list the text channels of a server")
+    cmd.add_argument("guild_id")
+    cmd.set_defaults(func=_discord_channels)
+    cmd = disc.add_parser("read", help="print the last messages of a channel")
+    cmd.add_argument("channel_id")
+    cmd.add_argument("--limit", type=int, default=20)
+    cmd.set_defaults(func=_discord_read)
+    cmd = disc.add_parser("send", help="post a message as the bot, without any prefix")
+    cmd.add_argument("channel_id")
+    cmd.add_argument("text")
+    cmd.add_argument("--reply-to")
+    cmd.set_defaults(func=_discord_send)
+    for command in disc.choices.values():
+        command.set_defaults(uses_db=False)
+
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _build_parser().parse_args(argv)
-    conn = db.connect(args.db)
+    conn = db.connect(args.db) if getattr(args, "uses_db", True) else None
     try:
-        if args.func is not _migrate and db.migrate(conn):
+        if conn is not None and args.func is not _migrate and db.migrate(conn):
             print("(database schema upgraded)", file=sys.stderr)
         args.func(conn, args)
-    except (ValueError, NotFound, Conflict) as exc:
+    except (ValueError, NotFound, Conflict, config.ConfigError, DiscordError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     finally:
-        conn.close()
+        if conn is not None:
+            conn.close()
     return 0

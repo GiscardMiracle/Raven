@@ -47,3 +47,11 @@ def test_invalid_name_is_rejected(run):
     code, _, err = run("person", "add", "[Bob]")
     assert code == 1
     assert "Display name" in err
+
+
+def test_discord_commands_need_a_token(run, monkeypatch, tmp_path):
+    monkeypatch.delenv("DISCORD_TOKEN", raising=False)
+    code, _, err = run("discord", "whoami")
+    assert code == 1
+    assert "DISCORD_TOKEN" in err
+    assert not (tmp_path / "cli.db").exists()
