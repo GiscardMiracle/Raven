@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Dashboard</h1>
+
+{% if recovery_left < 3 %}
+<p class="warning">
+  Only {{ recovery_left }} recovery code(s) left. Generate new ones with
+  <code>raven admin reset-totp {{ admin.username }}</code> on the server.
+</p>
+{% endif %}
+
+<ul class="stats">
+  <li><strong>{{ projects }}</strong> active projects</li>
+  <li><strong>{{ people }}</strong> active people</li>
+  <li><strong>{{ keys }}</strong> active keys</li>
+</ul>
+
+<h2>Recent activity</h2>
+<table>
+  <thead>
+    <tr><th>Time (UTC)</th><th>Status</th><th>Who</th><th>Project</th><th>Action</th><th>Target</th></tr>
+  </thead>
+  <tbody>
+    {% for e in entries %}
+    <tr class="status-{{ e.status }}">
+      <td>{{ e.ts }}</td>
+      <td>{{ e.status }}</td>
+      <td>{{ e.actor_name or e.actor_type }}</td>
+      <td>{{ e.project_slug or "" }}</td>
+      <td>{{ e.action }}</td>
+      <td>{{ e.target or "" }}</td>
+    </tr>
+    {% else %}
+    <tr><td colspan="6">No activity yet.</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endblock %}

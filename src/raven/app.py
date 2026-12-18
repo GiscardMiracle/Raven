@@ -1,6 +1,7 @@
 """The Raven web application: MCP endpoints per project, and a health check."""
 
 import contextlib
+import logging
 from collections.abc import AsyncIterator
 from urllib.parse import urlsplit
 
@@ -10,11 +11,15 @@ from starlette.requests import Request
 from starlette.responses import PlainTextResponse
 from starlette.routing import Route
 
+from raven.admin.routes import AdminSite
+from raven.admin.security import SecretBox
 from raven.config import Settings
 from raven.connectors.discord.client import DiscordClient
 from raven.core import db
 from raven.mcp_server.context import Services
 from raven.mcp_server.server import ProjectEndpoint, build_mcp_server
+
+log = logging.getLogger(__name__)
 
 
 def transport_security(public_url: str | None) -> TransportSecuritySettings:
@@ -48,14 +53,17 @@ def create_app(settings: Settings, *, discord: DiscordClient | None = None) -> S
             yield
         await services.discord.aclose()
 
-    return Starlette(
-        routes=[
-            Route(
-                "/p/{slug}/mcp",
-                ProjectEndpoint(mcp.session_manager, services),
-                methods=["GET", "POST", "DELETE"],
-            ),
-            Route("/healthz", healthz),
-        ],
-        lifespan=lifespan,
-    )
+    routes = [
+        Route(
+            "/p/{slug}/mcp",
+            ProjectEndpoint(mcp.session_manager, services),
+            methods=["GET", "POST", "DELETE"],
+        ),
+        Route("/healthz", healthz),
+    ]
+    if settings.secret_key:
+        routes.append(AdminSite(services, SecretBox(settings.secret_key)).mount())
+    else:
+        log.warning("RAVEN_SECRET_KEY is not set: the admin page is disabled")
+
+    return Starlette(routes=routes, lifespan=lifespan)

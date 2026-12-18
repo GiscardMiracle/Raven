@@ -27,12 +27,30 @@ def public_url() -> str | None:
     return os.environ.get("RAVEN_PUBLIC_URL", "").strip().rstrip("/") or None
 
 
+def secret_key() -> str | None:
+    """Key that encrypts TOTP secrets. Without it, the admin page is disabled."""
+    return os.environ.get("RAVEN_SECRET_KEY", "").strip() or None
+
+
+def require_secret_key() -> str:
+    key = secret_key()
+    if key is None:
+        raise ConfigError("RAVEN_SECRET_KEY is not set (generate one with `raven gen-secret`)")
+    return key
+
+
 @dataclass(frozen=True, slots=True)
 class Settings:
     db_path: str
     discord_token: str
     public_url: str | None = None
+    secret_key: str | None = None
 
     @classmethod
     def from_env(cls) -> "Settings":
-        return cls(db_path=db_path(), discord_token=discord_token(), public_url=public_url())
+        return cls(
+            db_path=db_path(),
+            discord_token=discord_token(),
+            public_url=public_url(),
+            secret_key=secret_key(),
+        )
