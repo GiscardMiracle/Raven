@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}Raven guides{% endblock %}</title>
+  <link rel="stylesheet" href="/docs/static/guides.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="/docs/">Raven</a>
+    <nav>
+      <a href="/docs/">Guides</a>
+      {% if admin_enabled %}<a href="/admin/">Admin</a>{% endif %}
+      <a href="https://github.com/GiscardMiracle/Raven" rel="noopener noreferrer">GitHub</a>
+    </nav>
+  </header>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+</body>
+</html>

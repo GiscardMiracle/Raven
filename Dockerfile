@@ -23,10 +23,13 @@ RUN groupadd --system --gid 10001 raven \
     && chown raven:raven /app/data
 WORKDIR /app
 COPY --from=build /app/.venv /app/.venv
+# The guides served on /docs/
+COPY docs /app/docs
 ENV PATH="/app/.venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    RAVEN_DB=/app/data/raven.db
+    RAVEN_DB=/app/data/raven.db \
+    RAVEN_DOCS=/app/docs
 USER raven
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s \

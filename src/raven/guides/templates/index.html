@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>Raven</h1>
+<p>Raven connects the Claude Code sessions of a team to the Discord server of their project.
+Each member reads and posts in the project channels from Claude Code, and their messages are signed with their name.</p>
+{% if public_url %}
+<p>Projects of this instance are reached at <code>{{ public_url }}/p/&lt;project&gt;/mcp</code>.</p>
+{% endif %}
+<h2>Guides</h2>
+<ul class="guides">
+  {% for g in guides %}
+  <li><a href="/docs/{{ g.name }}">{{ g.title }}</a><span>{{ g.summary }}</span></li>
+  {% else %}
+  <li>No guide is available on this instance.</li>
+  {% endfor %}
+</ul>
+{% endblock %}

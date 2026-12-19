@@ -1,4 +1,4 @@
-"""The Raven web application: MCP endpoints per project, and a health check."""
+"""The Raven web application: MCP endpoints per project, admin page, guides, health check."""
 
 import contextlib
 import logging
@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import PlainTextResponse
+from starlette.responses import PlainTextResponse, RedirectResponse
 from starlette.routing import Route
 
 from raven.admin.routes import AdminSite
@@ -16,6 +16,7 @@ from raven.admin.security import SecretBox
 from raven.config import Settings
 from raven.connectors.discord.client import DiscordClient
 from raven.core import db
+from raven.guides import GuideSite
 from raven.mcp_server.context import Services
 from raven.mcp_server.server import ProjectEndpoint, build_mcp_server
 
@@ -39,6 +40,10 @@ async def healthz(request: Request) -> PlainTextResponse:
     return PlainTextResponse("ok")
 
 
+async def home(request: Request) -> RedirectResponse:
+    return RedirectResponse("/docs/")
+
+
 def create_app(settings: Settings, *, discord: DiscordClient | None = None) -> Starlette:
     services = Services(
         db_path=settings.db_path, discord=discord or DiscordClient(settings.discord_token)
@@ -60,6 +65,12 @@ def create_app(settings: Settings, *, discord: DiscordClient | None = None) -> S
             methods=["GET", "POST", "DELETE"],
         ),
         Route("/healthz", healthz),
+        Route("/", home),
+        *GuideSite(
+            settings.docs_dir,
+            public_url=settings.public_url,
+            admin_enabled=settings.secret_key is not None,
+        ).routes(),
     ]
     if settings.secret_key:
         routes.append(AdminSite(services, SecretBox(settings.secret_key), settings).mount())

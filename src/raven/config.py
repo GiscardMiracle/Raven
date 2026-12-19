@@ -32,6 +32,11 @@ def forwarded_allow_ips() -> str:
     return os.environ.get("RAVEN_FORWARDED_ALLOW_IPS", "127.0.0.1").strip()
 
 
+def docs_dir() -> str:
+    """Folder of the Markdown guides served on /docs/."""
+    return os.environ.get("RAVEN_DOCS", "docs")
+
+
 def secret_key() -> str | None:
     """Key that encrypts TOTP secrets. Without it, the admin page is disabled."""
     return os.environ.get("RAVEN_SECRET_KEY", "").strip() or None
@@ -50,6 +55,7 @@ class Settings:
     discord_token: str
     public_url: str | None = None
     secret_key: str | None = None
+    docs_dir: str = "docs"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -58,4 +64,5 @@ class Settings:
             discord_token=discord_token(),
             public_url=public_url(),
             secret_key=secret_key(),
+            docs_dir=docs_dir(),
         )
