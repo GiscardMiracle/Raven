@@ -15,8 +15,8 @@ private channel (never in a Git repository or a Discord channel), then leave thi
 <p>Windows PowerShell (then open a new terminal):</p>
 <pre>[Environment]::SetEnvironmentVariable("RAVEN_KEY", "{{ plaintext }}", "User")</pre>
 
-<p>Then, in a project repository that contains the Raven <code>.mcp.json</code>, start Claude Code and approve
-the <code>discord</code> server.
+<p>Then, in their clone of each project repository, they run the <code>claude mcp add</code> command shown
+on the project page.
 {% if memberships %}This key works for:
 {% for project, can_write in memberships %}<a href="/admin/projects/{{ project.slug }}">{{ project.slug }}</a>{% if not loop.last %}, {% endif %}{% endfor %}.
 {% else %}{{ person.display_name }} is not a member of any project yet.{% endif %}</p>

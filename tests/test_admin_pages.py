@@ -1,5 +1,6 @@
 """Admin management screens through HTTP, with a fake Discord."""
 
+import html
 import re
 
 import httpx
@@ -132,7 +133,11 @@ def test_create_project(admin):
     assert response.headers["location"] == "/admin/projects/alpha?done=project-created"
     page = admin.get("/admin/projects/alpha?done=project-created")
     assert "Project created." in page.text
-    assert '"url": "https://raven.example.com/p/alpha/mcp"' in page.text.replace("&#34;", '"')
+    command = (
+        "claude mcp add --transport http --scope local discord "
+        "https://raven.example.com/p/alpha/mcp --header 'Authorization: Bearer ${RAVEN_KEY}'"
+    )
+    assert command in html.unescape(page.text)
 
 
 @pytest.mark.parametrize("slug", ["Bad Slug", "a", ""])

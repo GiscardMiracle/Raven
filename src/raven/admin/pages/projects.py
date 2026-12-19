@@ -1,7 +1,5 @@
 """Admin screens: projects, their Discord server, channels and members."""
 
-import json
-
 from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
@@ -21,17 +19,13 @@ class ProjectPages(BaseSite):
         base = self.settings.public_url or "http://localhost:8000"
         return f"{base}/p/{slug}/mcp"
 
-    def mcp_json(self, slug: str) -> str:
-        config = {
-            "mcpServers": {
-                "discord": {
-                    "type": "http",
-                    "url": self.mcp_url(slug),
-                    "headers": {"Authorization": "Bearer ${RAVEN_KEY}"},
-                }
-            }
-        }
-        return json.dumps(config, indent=2)
+    def mcp_command(self, slug: str) -> str:
+        # Single quotes keep ${RAVEN_KEY} literal in every shell, so the key never lands in
+        # the Claude Code config: Claude Code expands the variable on each connection.
+        return (
+            f"claude mcp add --transport http --scope local discord {self.mcp_url(slug)} "
+            "--header 'Authorization: Bearer ${RAVEN_KEY}'"
+        )
 
     # ------------------------------------------------------------ list and create
 
@@ -120,7 +114,7 @@ class ProjectPages(BaseSite):
             members=members,
             candidates=candidates,
             discord_error=discord_error,
-            mcp_json=self.mcp_json(slug),
+            mcp_command=self.mcp_command(slug),
         )
 
     def _active_project(self, slug: str) -> projects.Project:
