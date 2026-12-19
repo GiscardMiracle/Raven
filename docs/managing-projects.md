@@ -1,6 +1,6 @@
 # Managing projects
 
-This guide is for the admin of a Raven instance. Everything happens on the admin page, `https://<your-domain>/admin/`. Every action is also available from the command line, see [Command line](#command-line).
+This guide is for the admin of a Raven instance. It is also served by Raven itself, on `/docs/`. Everything happens on the admin page, `https://<your-domain>/admin/`. Every action is also available from the command line, see [Command line](#command-line).
 
 ## Concepts
 
@@ -51,7 +51,7 @@ One key per machine is a good habit: if a laptop is lost, you revoke only its ke
 
 ### 6. Send the connection command
 
-The project page shows a `claude mcp add` command under **Connect Claude Code**. Send it to the members, with a link to [Using Raven](using-raven.md). It contains no secret.
+The project page shows a `claude mcp add` command under **Connect Claude Code**. Send it to the members, with a link to [Using Raven](using-raven.md), which your instance serves on `/docs/using-raven`. It contains no secret.
 
 ## Day-to-day tasks
 

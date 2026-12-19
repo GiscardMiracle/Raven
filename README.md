@@ -42,6 +42,8 @@ Carol's Claude Code ─┘                              ▲
 | [Managing projects](docs/managing-projects.md) | The admin: creating projects, adding people, handing out keys |
 | [Using Raven](docs/using-raven.md) | Team members: connecting Claude Code and day-to-day use |
 
+Every Raven instance also serves these guides on `/docs/`, with its own URL in the examples.
+
 ## Development
 
 Requires [uv](https://docs.astral.sh/uv/). It installs Python 3.14 if needed.
