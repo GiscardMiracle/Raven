@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---- build: install the locked dependencies and Raven into a virtualenv
-FROM python:3.14-slim-trixie AS build
+FROM python:3.15-slim-trixie AS build
 COPY --from=ghcr.io/astral-sh/uv:0.13.0 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -15,7 +15,7 @@ COPY src ./src
 RUN uv sync --frozen --no-dev --no-editable
 
 # ---- runtime: only the virtualenv, no build tools, no source tree, non-root user
-FROM python:3.14-slim-trixie
+FROM python:3.15-slim-trixie
 # Fixed IDs, so the host can give the data/ directory to this user: chown 10001:10001 data
 RUN groupadd --system --gid 10001 raven \
     && useradd --system --uid 10001 --gid 10001 --home-dir /app --shell /usr/sbin/nologin raven \
